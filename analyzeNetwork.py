@@ -5,6 +5,8 @@ from scapy.all import *
 class AnalyzeNetwork:
     DEFAULT_VALUE = "Unknown"
     BLOCKED_MAC = set(["ff:ff:ff:ff:ff:ff", "00:00:00:00:00:00"])
+    BLOCKED_IP = set(["255.255.255.255", "127.0.0.1"])
+    POSSIBLE_OS = ("Windows", "MacOS", "Linux")
 
     def __init__(self, pcap_path) -> None:
         """
@@ -66,25 +68,46 @@ class AnalyzeNetwork:
         if ARP in packet:
             self.create_if_missing_mac(packet[ARP].hwsrc)
             self.devices_by_mac[packet[ARP].hwsrc]["IP"] = packet[ARP].psrc
+            self.devices_by_ip[packet[ARP].psrc] = self.devices_by_mac[
+                packet[ARP].hwsrc
+            ]
             if packet[ARP].op == 2 and packet[ARP].hwdst not in self.BLOCKED_MAC:
                 self.create_if_missing_mac(packet[ARP].hwdst)
                 self.devices_by_mac[packet[ARP].hwdst]["IP"] = packet[ARP].pdst
+                self.devices_by_ip[packet[ARP].pdst] = self.devices_by_mac[
+                    packet[ARP].hwdst
+                ]
+        if IP in packet:
+            self.create_if_missing_ip(packet[IP].src)
+            self.create_if_missing_ip(packet[IP].dst)
+        if ICMP in packet:
+            if packet[IP].flags == "DF":
+                self.devices_by_ip[packet[IP].src]["OS"] = "Linux"
+            if Raw in packet:
+                if packet[Raw].load == b"abcdefghijklmnopqrstuvwabcdefghi":
+                    self.devices_by_ip[packet[IP].src]["OS"] = "Windows"
+                elif packet[Raw].load[15] == b"\x0f":
+                    self.devices_by_ip[packet[IP].src]["OS"] = "MacOS"
+                else:
+                    self.devices_by_ip[packet[IP].src]["OS"] = "Linux"
 
     def create_if_missing_mac(self, device_mac):
         if not device_mac in self.BLOCKED_MAC and device_mac not in self.devices_by_mac:
             self.devices_by_mac[device_mac] = self.create_device(mac=device_mac)
 
+    def create_if_missing_ip(self, device_ip):
+        if not device_ip in self.BLOCKED_IP and device_ip not in self.devices_by_ip:
+            self.devices_by_ip[device_ip] = self.create_device(ip=device_ip)
+
     def get_vendor(self, mac: str) -> str:
-        if mac == ETHER_BROADCAST:
+        if mac == "ff:ff:ff:ff:ff:ff" or self.DEFAULT_VALUE:
             return self.DEFAULT_VALUE
         return MacLookup().lookup(mac)
 
-    def create_device(self, mac=DEFAULT_VALUE, ip=DEFAULT_VALUE) -> dict[str]:
-        device = {
-            "MAC": mac,
-            "IP": ip,
-            "VENDOR": self.get_vendor(mac),
-        }
+    def create_device(
+        self, mac=DEFAULT_VALUE, ip=DEFAULT_VALUE, os=POSSIBLE_OS
+    ) -> dict[str]:
+        device = {"MAC": mac, "IP": ip, "VENDOR": self.get_vendor(mac), "OS": os}
         self.devices.append(device)
         return device
 
@@ -97,6 +120,6 @@ class AnalyzeNetwork:
 
 if __name__ == "__main__":
     analyzer = AnalyzeNetwork(
-        "C:\\Users\\arbel\\Arazim\\Five\\Q@\\guess who\\guess who\\pcap-00.pcapng"
+        "C:\\Users\\arbel\\Arazim\\Five\\Q@\\guess who\\project\\pcap\\pcap-01.pcapng"
     )
     print(analyzer.get_info())
