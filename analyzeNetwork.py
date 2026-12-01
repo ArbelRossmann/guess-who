@@ -90,6 +90,24 @@ class AnalyzeNetwork:
                     self.devices_by_ip[packet[IP].src]["OS"] = "MacOS"
                 else:
                     self.devices_by_ip[packet[IP].src]["OS"] = "Linux"
+        if TCP in packet and Raw in packet and b"HTTP" in packet[Raw].load:
+            if b"Server" in packet[Raw].load:
+                self.devices_by_ip[packet[IP].src]["ROLE"] = "Server"
+                self.devices_by_ip[packet[IP].dst]["ROLE"] = "Client"
+            if b"User-Agent" in packet[Raw].load:
+                if b"Windows" in packet[Raw].load:
+                    self.devices_by_ip[packet[IP].src]["OS"] = "Windows"
+                if b"Linux" in packet[Raw].load:
+                    self.devices_by_ip[packet[IP].src]["OS"] = "Linux"
+                if b"Macintosh" in packet[Raw].load:
+                    self.devices_by_ip[packet[IP].src]["OS"] = "MacOS"
+                self.devices_by_ip[packet[IP].src]["ROLE"] = "Client"
+                if b"Chrome" in packet[Raw].load:
+                    self.devices_by_ip[packet[IP].src]["BROWSER"] = "Chrome"
+                elif b"Safari" in packet[Raw].load:
+                    self.devices_by_ip[packet[IP].src]["BROWSER"] = "Safari"
+                if b"Firefox" in packet[Raw].load:
+                    self.devices_by_ip[packet[IP].src]["BROWSER"] = "Firefox"
 
     def create_if_missing_mac(self, device_mac):
         if not device_mac in self.BLOCKED_MAC and device_mac not in self.devices_by_mac:
@@ -105,9 +123,21 @@ class AnalyzeNetwork:
         return MacLookup().lookup(mac)
 
     def create_device(
-        self, mac=DEFAULT_VALUE, ip=DEFAULT_VALUE, os=POSSIBLE_OS
+        self,
+        mac=DEFAULT_VALUE,
+        ip=DEFAULT_VALUE,
+        os=POSSIBLE_OS,
+        browser=DEFAULT_VALUE,
+        role=DEFAULT_VALUE,
     ) -> dict[str]:
-        device = {"MAC": mac, "IP": ip, "VENDOR": self.get_vendor(mac), "OS": os}
+        device = {
+            "MAC": mac,
+            "IP": ip,
+            "VENDOR": self.get_vendor(mac),
+            "OS": os,
+            "BROWSER": browser,
+            "ROLE": role,
+        }
         self.devices.append(device)
         return device
 
@@ -120,6 +150,6 @@ class AnalyzeNetwork:
 
 if __name__ == "__main__":
     analyzer = AnalyzeNetwork(
-        "C:\\Users\\arbel\\Arazim\\Five\\Q@\\guess who\\project\\pcap\\pcap-01.pcapng"
+        "C:\\Users\\arbel\\Arazim\\Five\\Q@\\guess who\\project\\pcap\\pcap-03.pcapng"
     )
     print(analyzer.get_info())
